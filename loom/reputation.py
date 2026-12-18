@@ -36,7 +36,7 @@ def apply_delta(rep: dict, who: str, delta: int, because: str) -> dict:
         return rep
     try:
         delta = int(delta)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         return rep
     entry = rep.get(who)
     if not isinstance(entry, dict):

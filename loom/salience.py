@@ -71,7 +71,7 @@ def scores(world: Path, spath: Path) -> dict:
         r = rep.get(name)
         try:
             return int(r.get("standing", 0) or 0) if isinstance(r, dict) else 0
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ArithmeticError):
             return 0
 
     out = {}
@@ -119,7 +119,7 @@ def classify(world: Path, tpath: Path, spath: Path) -> list:
         if isinstance(r, dict):
             try:
                 return int(r.get("standing", 0) or 0)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, ArithmeticError):
                 return 0
         return 0
 
@@ -215,7 +215,7 @@ def char_rung(tier: str, depth) -> float:
     1 = a full character. Pure + deterministic; the arc's single depth-modulation dial."""
     try:
         d = max(0.0, min(1.0, float(depth)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         d = 0.0
     return _TIER_WEIGHT.get(str(tier or "").strip().lower(), 0.0) * d
 

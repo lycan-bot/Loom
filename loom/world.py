@@ -71,7 +71,7 @@ def _clean(f):
     if f.get("since") is not None:
         try:
             out["since"] = int(f["since"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ArithmeticError):
             pass
     out["source"] = str(f.get("source", "")).strip() or "play"
     return out
@@ -132,7 +132,7 @@ def upsert(facts, subject, attribute, value, since=None, source="play", hidden=F
     if since is not None:
         try:
             fact["since"] = int(since)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ArithmeticError):
             pass
     kept.append(fact)
     if len(kept) > _MAX_FACTS:                              # bound the SET — a runaway proposal can't grow it forever

@@ -91,7 +91,7 @@ def _clean_action(a: dict):
         if "depth" in a:
             try:
                 out["depth"] = max(0.0, min(1.0, float(a["depth"])))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, ArithmeticError):
                 pass
         if "mechanics" in a:
             out["mechanics"] = bool(a["mechanics"])

@@ -63,23 +63,23 @@ def from_dict(t):
     th = Thread(**{k: v for k, v in t.items() if k in known})
     try:                                         # a non-int clock must not crash advance()
         th.clock = int(th.clock) if th.clock is not None else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         th.clock = None
     try:                                         # the authored span: a stable denominator, immutable across ticks
         th.span = int(th.span) if th.span is not None else None
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         th.span = None
     try:
         th.readiness = min(1.0, max(0.0, float(th.readiness)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         th.readiness = 0.0
     try:
         th.stage = max(0, int(th.stage))         # a negative stage would index a stages arc from the end
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         th.stage = 0
     try:
         th.ready_beats = max(0, int(th.ready_beats))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         th.ready_beats = 0
     th.hidden = bool(th.hidden)                  # fail-soft: a hand-edited non-bool can't crash advance()
     th.scope = th.scope if th.scope in ("local", "horizon") else "local"
@@ -139,7 +139,7 @@ def seed(path, payload):
         try:
             if int(p["clock"]) < 1:                       # a 0/negative countdown fires before play — refuse it
                 return None, "clock (beats) must be >= 1"
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ArithmeticError):
             return None, "clock must be an integer number of beats"
         if p.get("span") is None:
             p["span"] = p["clock"]                         # capture the AUTHORED length at seed time

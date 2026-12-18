@@ -80,7 +80,7 @@ def interior(world, tpath, spath, cfg, node) -> dict:
     if isinstance(rep_e, dict):
         try:
             standing = int(rep_e.get("standing", 0) or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ArithmeticError):
             standing = 0
     pc = (player.card(world).get("name") or "").strip()
 

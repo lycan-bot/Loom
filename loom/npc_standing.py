@@ -27,7 +27,7 @@ def _norm(s) -> str:
 def label(standing) -> str:
     try:
         return _LABELS.get(max(-CLAMP, min(CLAMP, int(standing))), "neutral")
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         return "neutral"
 
 
@@ -51,7 +51,7 @@ def between(store, a, b) -> int:
     e = (store or {}).get(k) if k else None
     try:
         return int(e.get("standing", 0)) if isinstance(e, dict) else 0
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         return 0
 
 
@@ -64,7 +64,7 @@ def apply_delta(store, a, b, delta, because) -> dict:
         return store
     try:
         delta = int(delta)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         return store
     entry = store.get(k)
     who = entry.get("who") if isinstance(entry, dict) and isinstance(entry.get("who"), list) and len(entry["who"]) == 2 \

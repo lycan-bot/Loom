@@ -86,5 +86,5 @@ def declamp(scale):
     detected shatter, so the register survives but the degenerate attractor is escaped. None on a bad type."""
     try:
         return round(float(scale) * 0.5, 2)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         return None

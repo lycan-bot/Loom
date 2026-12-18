@@ -34,7 +34,7 @@ def _norm(name) -> str:
 def _int(v, default):
     try:
         return int(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         return default
 
 

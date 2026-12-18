@@ -183,7 +183,7 @@ def _normalize(proposals: dict) -> dict:
             continue
         try:
             delta = int(r.get("delta"))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ArithmeticError):
             continue
         if delta == 0:                                    # a no-op delta isn't a reputation change
             continue
@@ -221,7 +221,7 @@ def _normalize(proposals: dict) -> dict:
         a, b = _s(s.get("a")).strip(), _s(s.get("b")).strip()
         try:
             delta = int(s.get("delta"))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ArithmeticError):
             continue
         # a real inter-NPC delta needs two DISTINCT keyable people and a non-zero shift (pair_key rejects
         # same/empty), and neither name a template echo

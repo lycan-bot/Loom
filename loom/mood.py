@@ -37,7 +37,7 @@ def read(disposition, standing, pursuit_status) -> dict:
     tenor = "warm toward you" if val > 0 else "cool toward you" if val < 0 else ""
     try:
         st = int(standing or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         st = 0
     gravity = "buoyed" if st >= 2 else "beleaguered" if st <= -2 else ""
     return {"tenor": tenor, "gravity": gravity, "drive": _drive(pursuit_status)}

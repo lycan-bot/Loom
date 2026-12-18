@@ -232,7 +232,7 @@ def run(cfg, world, exclude=(), tpath=None, spath=None) -> dict:
         e = rep.get(nm)
         try:
             return int(e.get("standing", 0)) if isinstance(e, dict) else 0
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, ArithmeticError):
             return 0
 
     lines = []
