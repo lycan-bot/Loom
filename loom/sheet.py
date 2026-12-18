@@ -53,7 +53,7 @@ def blank(name, race="human", abilities=None) -> dict:
     size = r.size if r else "medium"
     hp = 10 + ab["might"] * 2
     return {"name": str(name).strip(), "race": (r.name if r else "human"), "size": size,
-            "abilities": ab, "skills": {}, "systems": [], "hp": hp, "hp_max": hp,
+            "abilities": ab, "skills": {}, "skill_xp": {}, "systems": [], "hp": hp, "hp_max": hp,
             "conditions": [], "peril": 0, "status": "alive"}
 
 
@@ -64,14 +64,19 @@ def _clean(sheet):
     # guard EVERY container by type (not just falsiness) so a hand-edited list/str/number can't crash the read
     ab = sheet.get("abilities") if isinstance(sheet.get("abilities"), dict) else {}
     sk = sheet.get("skills") if isinstance(sheet.get("skills"), dict) else {}
+    sx = sheet.get("skill_xp") if isinstance(sheet.get("skill_xp"), dict) else {}   # sub-level progress (S4)
     sy = sheet.get("systems") if isinstance(sheet.get("systems"), list) else []
     co = sheet.get("conditions") if isinstance(sheet.get("conditions"), list) else []
     status = str(sheet.get("status", "alive")).strip().lower()   # normalise so 'DEAD '/'Dead' don't resurrect to alive
+    skills = {_norm(k): _clamp(_int(v, 0), 0, SKILL_CAP) for k, v in sk.items() if _norm(k)}
     out = {"name": str(sheet["name"]).strip(),
            "race": str(sheet.get("race", "human")).strip() or "human",
            "size": str(sheet.get("size", "medium")).strip() or "medium",
            "abilities": {a: _int(ab.get(a), _ABILITY_BASE) for a in bible.ABILITIES},
-           "skills": {_norm(k): _clamp(_int(v, 0), 0, SKILL_CAP) for k, v in sk.items() if _norm(k)},
+           "skills": skills,
+           # sub-level XP only for a skill that EXISTS — drop orphans so a hand-edited / put sheet can't bank XP
+           # against a skill that isn't there (progress_skill would re-level it up from 0 on the next check)
+           "skill_xp": {_norm(k): max(0, _int(v, 0)) for k, v in sx.items() if _norm(k) in skills},
            "systems": [_norm(s) for s in sy if _norm(s)],
            "hp_max": max(1, _int(sheet.get("hp_max"), 10)),
            "conditions": [str(c).strip() for c in co if str(c).strip()][:_COND_CAP],
@@ -97,6 +102,11 @@ def get(sheets, name):
 
 def skill_level(sheet, skill) -> int:
     return _int((sheet or {}).get("skills", {}).get(_norm(skill), 0), 0) if sheet else 0
+
+
+def skill_xp(sheet, skill) -> int:
+    """A skill's accumulated sub-level XP (progress toward its next level). Pure read."""
+    return _int((sheet or {}).get("skill_xp", {}).get(_norm(skill), 0), 0) if sheet else 0
 
 
 def ability_score(sheet, ability) -> int:
@@ -164,10 +174,49 @@ def _mutate(spath, name, field, read, change):
 
 
 def bump_skill(spath, name, skill, level) -> dict:
-    """Set a skill's level — progression (S4) writes this from blessed use + outcomes, never model improv."""
+    """Set a skill's level directly — an operator edit / seed. CLEARS the skill's banked sub-level XP: a direct
+    level write invalidates partial progress, else stale XP would rebound the level on the next check (a de-level
+    to 3 over 40 banked XP would snap back up). Progression (S4) uses progress_skill, which moves XP + level together."""
     sk = _norm(skill)
-    return _mutate(spath, name, "skill:" + sk, lambda sh: skill_level(sh, sk),
-                   lambda sh: sh["skills"].__setitem__(sk, _clamp(_int(level, 0), 0, SKILL_CAP)))
+
+    def _set(sh):
+        sh["skills"][sk] = _clamp(_int(level, 0), 0, SKILL_CAP)
+        sh.setdefault("skill_xp", {})[sk] = 0
+
+    return _mutate(spath, name, "skill:" + sk, lambda sh: skill_level(sh, sk), _set)
+
+
+def progress_skill(spath, name, skill, xp_gain, cost_of) -> dict:
+    """Accumulate sub-level XP on a skill and bump its LEVEL while the XP meets the cost of the next level
+    (cost_of(level) → the XP needed to leave that level). Progression (S4) drives this from a blessed check
+    outcome — the engine's dice result, never the narrator's prose. Logs only the LEVEL change (sub-level XP
+    is quiet); caps at SKILL_CAP with XP cleared. Returns the sheet (or {} if unknown / no gain). cost_of is
+    forced ≥1 so a 0-cost can't spin the bump loop; the level ceiling bounds it regardless."""
+    sk = _norm(skill)
+    g = max(0, _int(xp_gain, 0))
+    if not sk or g <= 0:
+        return {}
+    st = state.load(spath)
+    sheets = load(st)
+    sh = sheets.get(_norm(name))
+    if not sh:
+        return {}
+    old_level = skill_level(sh, sk)
+    lvl, xp = old_level, skill_xp(sh, sk) + g
+    while lvl < SKILL_CAP:
+        need = max(1, _int(cost_of(lvl), 1))
+        if xp < need:
+            break
+        xp -= need
+        lvl += 1
+    if lvl >= SKILL_CAP:
+        lvl, xp = SKILL_CAP, 0                            # at the ceiling, no more sub-level progress accrues
+    sh["skills"][sk] = lvl
+    sh.setdefault("skill_xp", {})[sk] = xp
+    logs = [{"kind": "sheet", "name": sh["name"], "field": "skill:" + sk, "old": str(old_level),
+             "new": str(lvl), "source": "play"}] if lvl != old_level else []    # the level is the durable fact
+    _save(spath, sheets, logs)
+    return sh
 
 
 def adjust_hp(spath, name, delta) -> dict:
