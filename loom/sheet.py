@@ -18,6 +18,9 @@ from . import prompt_security as sec
 
 _KEY = "_sheets"
 SKILL_CAP = 100
+PERIL_CAP = 100                    # the peril/strain ceiling (S6); the peril layer discharges a backlash at it
+HP_MAX_CAP = 10 ** 9               # a sane HP ceiling far below the float-overflow edge, so a downstream float op
+                                   # (peril backlash = severity × hp_max) can never overflow and silently zero out
 _ABILITY_BASE = 5
 _COND_CAP = 12                     # a character carries at most N conditions (bound, like the deed log)
 _STATUSES = ("alive", "downed", "dead")
@@ -78,9 +81,9 @@ def _clean(sheet):
            # against a skill that isn't there (progress_skill would re-level it up from 0 on the next check)
            "skill_xp": {_norm(k): max(0, _int(v, 0)) for k, v in sx.items() if _norm(k) in skills},
            "systems": [_norm(s) for s in sy if _norm(s)],
-           "hp_max": max(1, _int(sheet.get("hp_max"), 10)),
+           "hp_max": _clamp(_int(sheet.get("hp_max"), 10), 1, HP_MAX_CAP),   # bound BOTH ends (see HP_MAX_CAP)
            "conditions": [str(c).strip() for c in co if str(c).strip()][:_COND_CAP],
-           "peril": max(0, _int(sheet.get("peril"), 0)),
+           "peril": _clamp(_int(sheet.get("peril"), 0), 0, PERIL_CAP),
            "status": status if status in _STATUSES else "alive",
            # the lethality a character was SLAIN under — durable finality, so a later slider change can't
            # make a permadeath corpse recoverable (danger.resurrect reads THIS, never the live config)
@@ -110,6 +113,11 @@ def skill_level(sheet, skill) -> int:
 def skill_xp(sheet, skill) -> int:
     """A skill's accumulated sub-level XP (progress toward its next level). Pure read."""
     return _int((sheet or {}).get("skill_xp", {}).get(_norm(skill), 0), 0) if sheet else 0
+
+
+def peril(sheet) -> int:
+    """The peril/strain track (0..cap) — how close a perilous wielder is to a backlash (S6). Pure read."""
+    return _int((sheet or {}).get("peril", 0), 0) if sheet else 0
 
 
 def ability_score(sheet, ability) -> int:
@@ -229,6 +237,14 @@ def adjust_hp(spath, name, delta) -> dict:
                    lambda sh: sh.__setitem__("hp", _clamp(sh["hp"] + d, 0, sh["hp_max"])))
 
 
+def adjust_peril(spath, name, delta) -> dict:
+    """Change the peril/strain track by delta (accrue positive, ease/discharge negative), clamped 0..PERIL_CAP.
+    The peril layer (S6) writes this from blessed control-check outcomes; the narrator only reads it to colour."""
+    d = _int(delta, 0)
+    return _mutate(spath, name, "peril", lambda sh: sh["peril"],
+                   lambda sh: sh.__setitem__("peril", _clamp(sh["peril"] + d, 0, PERIL_CAP)))
+
+
 def set_status(spath, name, status) -> dict:
     """Set alive/downed/dead — the danger + lethality layer (S5) writes this through the blessed path."""
     s = status if status in _STATUSES else "alive"
@@ -274,6 +290,10 @@ def clause(sheet) -> str:
         bits.append("wounded and failing")
     elif sh["hp_max"] and sh["hp"] <= sh["hp_max"] * 2 // 3:
         bits.append("hurt")
+    if sh["status"] == "alive" and sh.get("peril", 0) >= PERIL_CAP * 7 // 10:    # near a backlash (S6)
+        bits.append("straining at the very edge of their control, the power fraying loose")
+    elif sh["status"] == "alive" and sh.get("peril", 0) >= PERIL_CAP * 4 // 10:
+        bits.append("visibly straining to hold their power in check")
     if not bits:
         return ""
     who = sec.neutralize(" ".join(str(sh["name"]).split()))
