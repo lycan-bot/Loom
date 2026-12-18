@@ -42,6 +42,7 @@ DEFAULTS = {
     "tension_decay":    0.7,  # how slowly tension returns to baseline after a climax
     "mechanics":        False, # opt-in dice: uncertain actions decided by an impartial d20
     "rpg_mode":         False, # the D&D-mode spine: character sheets (abilities/skills/HP) colour narration + feed skill-check resolution (off → byte-identical)
+    "lethality":        "downed", # the stakes slider (rpg_mode): none (plot armour) · downed (lose a fight, never die) · mortal (die, recoverable) · permadeath (death is final)
     "depth":            0.0,   # the realness dial: 0 = mirror (referee off) … 1 = other (strict spine)
     "sleep_beats":      4,     # world-time that passes per 'sleep' pass, scaled by depth (0 at depth 0)
     "sleep_moves":      2,     # how many characters take a step toward their want per sleep (depth-scaled)

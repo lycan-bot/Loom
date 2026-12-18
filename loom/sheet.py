@@ -54,7 +54,7 @@ def blank(name, race="human", abilities=None) -> dict:
     hp = 10 + ab["might"] * 2
     return {"name": str(name).strip(), "race": (r.name if r else "human"), "size": size,
             "abilities": ab, "skills": {}, "skill_xp": {}, "systems": [], "hp": hp, "hp_max": hp,
-            "conditions": [], "peril": 0, "status": "alive"}
+            "conditions": [], "peril": 0, "status": "alive", "death_lethality": ""}
 
 
 def _clean(sheet):
@@ -81,7 +81,10 @@ def _clean(sheet):
            "hp_max": max(1, _int(sheet.get("hp_max"), 10)),
            "conditions": [str(c).strip() for c in co if str(c).strip()][:_COND_CAP],
            "peril": max(0, _int(sheet.get("peril"), 0)),
-           "status": status if status in _STATUSES else "alive"}
+           "status": status if status in _STATUSES else "alive",
+           # the lethality a character was SLAIN under — durable finality, so a later slider change can't
+           # make a permadeath corpse recoverable (danger.resurrect reads THIS, never the live config)
+           "death_lethality": str(sheet.get("death_lethality", "")).strip().lower()}
     out["hp"] = _clamp(_int(sheet.get("hp"), out["hp_max"]), 0, out["hp_max"])
     return out
 
@@ -230,6 +233,16 @@ def set_status(spath, name, status) -> dict:
     """Set alive/downed/dead — the danger + lethality layer (S5) writes this through the blessed path."""
     s = status if status in _STATUSES else "alive"
     return _mutate(spath, name, "status", lambda sh: sh["status"], lambda sh: sh.__setitem__("status", s))
+
+
+def set_death_stamp(spath, name, lethality) -> dict:
+    """Record (or clear with '') the lethality a character was SLAIN under — the danger layer (S5) stamps this
+    when a blow kills, and danger.resurrect reads it so finality is DURABLE truth, not re-inferred from the live
+    slider (a permadeath death must survive a later downgrade to 'mortal'). Stored as a bare lowercased string;
+    danger interprets it (any unknown value reads as unrecoverable)."""
+    v = str(lethality or "").strip().lower()
+    return _mutate(spath, name, "death_lethality", lambda sh: sh.get("death_lethality", ""),
+                   lambda sh: sh.__setitem__("death_lethality", v))
 
 
 # --- the read-clause: COLOUR the narration with who this character is, in prose, never numbers ---
