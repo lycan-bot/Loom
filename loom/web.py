@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from . import config, canon, state, transcript, narrate, consolidate, llm, threads, imagine, guard, character, sleep, worldturn, player, generate, setting, undo, reputation, salience, assistant, recall, extract, episodic, compact, provenance, npc, agenda, npc_memory, mood
 from . import world as world_state    # aliased: `world` is the canon-dir Path local in each handler
+from . import create
 
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -473,7 +474,7 @@ def make_handler(cfg: dict):
                 if "depth" in body:
                     try:
                         up["depth"] = max(0.0, min(1.0, float(body["depth"])))
-                    except (TypeError, ValueError):
+                    except (TypeError, ValueError, ArithmeticError):
                         pass
                 if "mechanics" in body:
                     up["mechanics"] = bool(body["mechanics"])
@@ -494,7 +495,7 @@ def make_handler(cfg: dict):
                 if "memory_every" in body:
                     try:
                         up["memory_every"] = max(1, min(20, int(body["memory_every"])))
-                    except (TypeError, ValueError):
+                    except (TypeError, ValueError, ArithmeticError):
                         pass
                 if "auto_consolidate" in body:
                     up["auto_consolidate"] = bool(body["auto_consolidate"])
@@ -503,7 +504,7 @@ def make_handler(cfg: dict):
                 if "consolidate_every" in body:
                     try:
                         up["consolidate_every"] = max(2, min(40, int(body["consolidate_every"])))
-                    except (TypeError, ValueError):
+                    except (TypeError, ValueError, ArithmeticError):
                         pass
                 if up:
                     config.save(up)
@@ -512,7 +513,7 @@ def make_handler(cfg: dict):
                 seed = (body.get("seed") or "").strip()
                 try:
                     n = max(1, min(6, int(body.get("n") or 3)))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, ArithmeticError):
                     n = 3
                 try:
                     wc = generate.world(cfg, seed)
@@ -585,6 +586,17 @@ def make_handler(cfg: dict):
                         return self._send(404, {"error": "no hidden fact matching that subject/attribute"})
                     return self._send(200, {"ok": True, "kind": "fact", **r})
                 return self._send(400, {"error": "reveal needs a thread id, or subject+attribute"})
+            if u.path == "/api/create":
+                # character creation (D&D-mode) — trusted player authorship: the PC identity node + the sheet
+                b = body.get("character") or body
+                if not str(b.get("name") or "").strip():
+                    return self._send(400, {"error": "name required"})
+                r = create.character(world, spath, b["name"], race=b.get("race") or "human",
+                                     role=b.get("role") or "", abilities=b.get("abilities"),
+                                     skills=b.get("skills"), systems=b.get("systems"),
+                                     description=b.get("description") or "", interests=b.get("interests") or "",
+                                     faults=b.get("faults") or "", wants=b.get("wants") or "")
+                return self._send(200, {"ok": True, "sheet": r.get("sheet", {})})
             return self._send(404, {"error": "not found"})
 
     return H

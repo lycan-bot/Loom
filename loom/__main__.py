@@ -17,6 +17,7 @@ Usage:
   python -m loom clock "<event>" <n>    seed a countdown (add 'hidden' for a director-only horizon)
   python -m loom reveal [id | "s" "a"]  reveal a hidden horizon (thread or fact) — the director console
   python -m loom fact "s" "a" "v" [hidden]   set a world fact (hidden = director-only, revealed later)
+  python -m loom create <name> [race]   create the player character (D&D-mode: identity + sheet)
   python -m loom world-show on|off      toggle showing the world round each turn during play
   python -m loom mechanics on|off       toggle the optional dice layer (impartial d20)
   python -m loom undo                    take back the last turn (also '/undo' while playing)
@@ -28,6 +29,7 @@ from __future__ import annotations
 import sys
 from . import config, narrate, consolidate, seal, transcript, canon, state, llm, threads, npc, imagine, guard, sleep, worldturn, generate, undo, reputation, recall, extract, episodic, compact, provenance, character
 from . import world as world_state    # aliased: `world` names the canon-dir Path throughout this module
+from . import create
 
 
 def _paths(cfg):
@@ -543,7 +545,7 @@ def _clock_args(a):
     question = str(a[0]).strip()
     try:
         span = int(a[1])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         return question or None, None, False, ""
     rest = a[2:]
     hidden = "hidden" in rest or "--hidden" in rest
@@ -644,6 +646,53 @@ def cmd_reveal(cfg, argv):
           else f"no hidden fact matching '{a[0]}' / '{a[1]}'.")
 
 
+def _flags(args):
+    """[positional…] --flag value → (positionals, {flag: value}); a quoted multi-word value is one shell token."""
+    pos, flags, i = [], {}, 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("--"):
+            flags[a[2:]] = args[i + 1] if i + 1 < len(args) else ""
+            i += 2
+        else:
+            pos.append(a)
+            i += 1
+    return pos, flags
+
+
+def cmd_create(cfg, argv):
+    """Create the player character (D&D-mode):
+      loom create <name> [race] [--skills melee=25,arcana=10] [--systems sorcery] [--role ...]
+                  [--desc "..."] [--interests "..."] [--faults "..."] [--wants "..."]
+    Lands both halves: the identity (the PC node the narrator knows) and the sheet (seeded from the race)."""
+    pos, flags = _flags(argv[1:])
+    if not pos:
+        print('usage: loom create <name> [race] [--skills a=N,b=N] [--systems a,b] [--role/desc/interests/faults/wants ...]')
+        return
+    name, race = pos[0], (pos[1] if len(pos) > 1 else "human")
+    skills = {}
+    for pair in (flags.get("skills") or "").split(","):
+        k, sep, v = pair.partition("=")
+        if sep and k.strip():
+            skills[k.strip()] = v.strip()
+    systems = [s.strip() for s in (flags.get("systems") or "").split(",") if s.strip()]
+    _, _world, spath = _paths(cfg)
+    r = create.character(_world, spath, name, race=race, role=flags.get("role", ""), skills=skills,
+                         systems=systems, description=flags.get("desc", ""), interests=flags.get("interests", ""),
+                         faults=flags.get("faults", ""), wants=flags.get("wants", ""))
+    if not r:
+        print("could not create — a name is required.")
+        return
+    sh = r["sheet"]
+    line = (f"created {name} the {sh.get('race', '?')} ({sh.get('size', 'medium')}) — "
+            + ", ".join(f"{a} {v}" for a, v in sh.get("abilities", {}).items()))
+    if sh.get("skills"):
+        line += "; skilled at " + ", ".join(sh["skills"])
+    if sh.get("systems"):
+        line += "; wields " + ", ".join(sh["systems"])
+    print(line)
+
+
 def main(argv=None):
     argv = argv if argv is not None else sys.argv[1:]
     cfg = config.load()
@@ -684,6 +733,8 @@ def main(argv=None):
         cmd_reveal(cfg, argv)
     elif cmd == "fact" and len(argv) > 1:
         cmd_fact(cfg, argv)
+    elif cmd == "create" and len(argv) > 1:
+        cmd_create(cfg, argv)
     elif cmd == "generate":
         cmd_generate(cfg, seed=" ".join(a for a in argv[1:] if a != "--yes"), auto="--yes" in argv)
     elif cmd == "world":

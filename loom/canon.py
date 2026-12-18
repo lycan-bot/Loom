@@ -13,7 +13,7 @@ _SLUG_RE = re.compile(r"[^a-z0-9]+")
 
 
 def slug(name: str) -> str:
-    return _SLUG_RE.sub("-", name.strip().lower()).strip("-") or "node"
+    return (_SLUG_RE.sub("-", str(name).strip().lower()).strip("-") or "node")[:120]   # cap: a huge name can't OSError the write
 
 
 # --- vendored verbatim from primarch/modules/vault.py (pure, no PyYAML) ---
